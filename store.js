@@ -4,7 +4,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 
 const TABLES = ["months", "boxes", "expenses"];
 const COLUMNS = {
-  months: ["id", "salary", "currency"],
+  months: ["id", "salary", "currency", "weekend_days", "saving_plan", "saved"],
   boxes: ["id", "month", "name", "amount", "sort", "deleted"],
   expenses: ["id", "box_id", "amount", "note", "spent_on", "created", "deleted"],
 };
@@ -30,7 +30,7 @@ function read(uid) {
 }
 function persist() {
   try { localStorage.setItem(keyFor(store.user?.id), JSON.stringify(store.data)); return true; }
-  catch { store.error = "Is device par jagah nahi bachi, tabdeeli save nahi hui."; store.status = "error"; return false; }
+  catch { store.error = "This device is out of space, so the change was not saved."; store.status = "error"; return false; }
 }
 
 let stamp = 0;
@@ -67,7 +67,7 @@ async function doSync() {
         const part = sent.slice(i, i + 400);
         const rows = part.map(([k]) => {
           const row = data[t][k.slice(t.length + 1)];
-          return { ...Object.fromEntries(COLUMNS[t].map((c) => [c, row[c]])), user_id: uid };
+          return { ...Object.fromEntries(COLUMNS[t].map((c) => [c, row[c] ?? (t === "months" ? 0 : row[c])])), user_id: uid };
         });
         const { error } = await cloud.from(t).upsert(rows, { onConflict: t === "months" ? "user_id,id" : "id" });
         if (error) throw error;
@@ -82,7 +82,7 @@ async function doSync() {
         const { data: rows, error } = await cloud.from(t).select(COLUMNS[t].join(",")).order("id").range(from, from + 999);
         if (error) throw error;
         for (const r of rows) {
-          if ("salary" in r) r.salary = Number(r.salary);
+          for (const k of ["salary", "saving_plan", "saved"]) if (k in r) r[k] = Number(r[k]);
           if ("amount" in r) r.amount = Number(r.amount);
           fresh[t][r.id] = r;
         }

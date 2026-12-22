@@ -11,7 +11,7 @@ Salary ko dabbon mein baantein, kharche likhein, aur hafte aur mahine ka hisaab 
 |---|---|
 | `index.html`, `style.css`, `app.js` | Screens, design aur hisaab |
 | `store.js` | Data save karna aur Supabase se sync |
-| `jar.js` | 3D bachat ka jar (Three.js) |
+| `scene.js` | 3D meter aur gol chart (Three.js) |
 | `config.js` | Supabase ka URL aur public key |
 | `supabase/schema.sql` | Database ki tables aur security rules |
 | `sw.js` | Offline chalane ke liye |
