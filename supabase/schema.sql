@@ -1,11 +1,10 @@
--- Hisaab Kitaab: teen tables. Har user sirf apna data dekh aur badal sakta hai.
+-- Hisaab Kitaab: chaar tables. Har user sirf apna data dekh aur badal sakta hai.
 
 create table if not exists public.months (
   user_id  uuid not null default auth.uid() references auth.users (id) on delete cascade,
   id       text not null check (id ~ '^\d{4}-\d{2}$'),   -- jaise 2026-12
   salary   numeric(14,2) not null default 0 check (salary >= 0),
   currency text not null default 'Rs',
-  weekend_days integer not null default 0 check (weekend_days between 0 and 10),
   saving_plan numeric(14,2) not null default 0 check (saving_plan >= 0),
   saved numeric(14,2) not null default 0 check (saved >= 0),
   primary key (user_id, id)
@@ -32,12 +31,24 @@ create table if not exists public.expenses (
   deleted  boolean not null default false
 );
 
+-- Weekend ki shifts: din, start aur end time (24 ghante, jaise 09:30)
+create table if not exists public.shifts (
+  id         uuid primary key,
+  user_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  day        date not null,
+  start_time text not null check (start_time ~ '^\d{2}:\d{2}$'),
+  end_time   text check (end_time ~ '^\d{2}:\d{2}$'),
+  deleted    boolean not null default false
+);
+
+create index if not exists shifts_user on public.shifts (user_id, day);
 create index if not exists boxes_user on public.boxes (user_id);
 create index if not exists expenses_user on public.expenses (user_id, spent_on);
 
 alter table public.months   enable row level security;
 alter table public.boxes    enable row level security;
 alter table public.expenses enable row level security;
+alter table public.shifts   enable row level security;
 
 create policy "apna data" on public.months for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
@@ -45,6 +56,8 @@ create policy "apna data" on public.boxes for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 create policy "apna data" on public.expenses for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy "apna data" on public.shifts for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
-revoke all on public.months, public.boxes, public.expenses from anon;
-grant select, insert, update, delete on public.months, public.boxes, public.expenses to authenticated;
+revoke all on public.months, public.boxes, public.expenses, public.shifts from anon;
+grant select, insert, update, delete on public.months, public.boxes, public.expenses, public.shifts to authenticated;
