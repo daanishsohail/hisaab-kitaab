@@ -1,12 +1,12 @@
 @font-face { font-family: Saira; src: url(vendor/saira.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 :root {
-  --bg: #000; --panel: #0c1220; --deep: #060a13; --line: #25324a;
+  --bg: #000; --panel: #0b1323e6; --deep: #060a13; --line: #25324a;
   --paper: #f3f7ff; --soft: #9aa9c2; --blue: #3d8fff; --amber: #ffb02e; --red: #ff6469;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html { background: var(--bg); }
-body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--paper);
+body { margin: 0; min-height: 100dvh; background: none; color: var(--paper);
   font: 400 1rem/1.45 Saira, system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent;
   padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 button, input, select { font: inherit; color: inherit; }
@@ -42,9 +42,14 @@ main { max-width: 1120px; margin: auto; padding: 0 16px; }
 .save-info { flex: 1; min-width: 0; text-align: left; padding: 0; } .save-info b { font-weight: 600; } .save-info strong { display: block; font-size: 1.55rem; font-weight: 700; line-height: 1.15; } .save-info span { color: #cbc3f5; font-size: .88rem; }
 .save-btn { background: #fff; color: #251a68; font-weight: 700; border-radius: 14px; min-height: 48px; padding: 0 16px; white-space: nowrap; } .save-btn.quiet { background: #ffffff1f; color: #fff; }
 .big-total { font-size: 2.4rem; font-weight: 700; line-height: 1.1; margin-bottom: 18px; } .lines.months > div { grid-template-columns: 1fr auto; }
-.bonus { display: grid; grid-template-columns: 1fr 44px 2ch 44px; gap: 8px; align-items: center; background: var(--panel); border-radius: 20px; padding: 12px 12px 12px 16px; margin-bottom: 18px; }
-.bonus b { font-weight: 600; display: block; } .bonus span { color: #7db4ff; font-size: .9rem; } .bonus strong { font-size: 1.3rem; font-weight: 650; text-align: center; }
-.step { width: 44px; height: 44px; border-radius: 50%; background: #1b2740; display: grid; place-items: center; padding: 0; } .step:disabled { opacity: .35; cursor: default; }
+.bonus { display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid #1f2c45; border-radius: 20px; padding: 14px 14px 10px 16px; margin-bottom: 18px; }
+.shift-info { flex: 1; min-width: 0; text-align: left; padding: 0; } .shift-info b { font-weight: 600; display: block; } .shift-info span { color: var(--soft); font-size: .9rem; display: block; } .shift-info em { font-style: normal; color: #7db4ff; font-weight: 600; font-size: .92rem; }
+.shift-act { text-align: center; } .shift-act small { display: block; color: var(--soft); font-size: .8rem; margin-top: 4px; } .shift-act .text-btn { min-height: 40px; padding: 0 8px; }
+.go { background: var(--blue); color: #001a3d; font-weight: 700; border-radius: 14px; min-height: 48px; padding: 0 18px; white-space: nowrap; display: flex; align-items: center; gap: 8px; margin: auto; }
+.go.live { background: #ff6469; color: #2b0205; } .go i { width: 10px; height: 10px; border-radius: 50%; background: #2b0205; animation: blink 1.2s infinite alternate; }
+@keyframes blink { to { opacity: .25; } }
+.lines.shifts { padding: 0 6px; } .lines.shifts button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 62px; padding: 8px 10px; text-align: left; } .lines.shifts button + button { border-top: 1px solid #1a2438; } .lines.shifts small { display: block; color: var(--soft); }
+#dayname { margin: -6px 0 14px; } #len { margin: -4px 0 12px; }
 
 .row-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 6px; }
 h2 { font-size: 1.25rem; font-weight: 650; }
@@ -134,4 +139,14 @@ input.big { font-size: 2.3rem; font-weight: 700; height: 76px; text-align: cente
   #home.on { display: grid; grid-template-columns: 500px 1fr; gap: 40px; align-items: start; }
   .hero { position: sticky; top: 12px; width: 100%; margin: 0; } #deck { height: 480px; } #boxes { padding-top: 14px; }
 }
+/* Peeche ki halki animation: sirf transform hilta hai, blur nahi, taake phone par bhi halka rahe. */
+.bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #02040a; pointer-events: none; }
+.bg i { position: absolute; width: 90vmax; height: 90vmax; border-radius: 50%; will-change: transform; }
+.bg i:nth-child(1) { left: -35vmax; top: -45vmax; background: radial-gradient(closest-side, #1a55c799, #1a55c700); animation: drift 22s ease-in-out infinite alternate; }
+.bg i:nth-child(2) { right: -45vmax; top: 5vmax; background: radial-gradient(closest-side, #5b35c980, #5b35c900); animation: drift 28s ease-in-out infinite alternate-reverse; }
+.bg i:nth-child(3) { left: 5vmax; bottom: -65vmax; background: radial-gradient(closest-side, #0c8fa666, #0c8fa600); animation: drift 25s ease-in-out infinite alternate; }
+.bg svg { position: absolute; left: 0; bottom: 0; width: 200vw; min-width: 1800px; height: 62vh; stroke: #7fb2ff; stroke-width: 1.4; opacity: .22; animation: flow 30s linear infinite; }
+.bg path { vector-effect: non-scaling-stroke; }
+@keyframes drift { from { transform: translate(-6vmax, -4vmax) scale(.9); } to { transform: translate(18vmax, 13vmax) scale(1.15); } }
+@keyframes flow { to { transform: translateX(-25%); } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

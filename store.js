@@ -2,13 +2,14 @@
 // Internet na ho to tabdeeliyan "outbox" mein rukti hain aur baad mein chali jati hain.
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 
-const TABLES = ["months", "boxes", "expenses"];
+const TABLES = ["months", "boxes", "expenses", "shifts"];
 const COLUMNS = {
-  months: ["id", "salary", "currency", "weekend_days", "saving_plan", "saved"],
+  months: ["id", "salary", "currency", "saving_plan", "saved"],
   boxes: ["id", "month", "name", "amount", "sort", "deleted"],
   expenses: ["id", "box_id", "amount", "note", "spent_on", "created", "deleted"],
+  shifts: ["id", "day", "start_time", "end_time", "deleted"],
 };
-const empty = () => ({ months: {}, boxes: {}, expenses: {}, outbox: {} });
+const empty = () => ({ months: {}, boxes: {}, expenses: {}, shifts: {}, outbox: {} });
 const filled = (d) => Object.keys(d.months).length || Object.keys(d.expenses).length;
 
 export const cloud = SUPABASE_URL && SUPABASE_KEY && window.supabase

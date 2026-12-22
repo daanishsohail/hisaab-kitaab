@@ -39,10 +39,19 @@ const money = (n) => {
 const compact = (n) => n >= 1e5 ? `${round(n / 1e5).toFixed(1).replace(".0", "")} lakh` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(".0", "")}k` : String(Math.round(n));
 const amountOf = (v) => { const n = Number(String(v).replace(/[,\s]/g, "")); return Number.isFinite(n) && n >= 0 && n < 1e11 ? round(n) : NaN; };
 
+const shiftsOf = (m) => live("shifts").filter((x) => x.day.startsWith(m)).sort((a, b) => (b.day + b.start_time).localeCompare(a.day + a.start_time));
+const minutes = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+// End time start se pehle ho to shift aadhi raat ke baad khatam hui.
+const lengthOf = (x) => x.end_time ? (minutes(x.end_time) - minutes(x.start_time) + 1440) % 1440 : 0;
+const hours = (n) => `${Math.floor(n / 60)}h${n % 60 ? ` ${n % 60}m` : ""}`;
+const clock = (t) => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}:${pad(m)} ${h < 12 ? "AM" : "PM"}`; };
+const nowTime = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const longDay = (d) => `${DAYS[parse(d).getDay()]}, ${short(d)}`;
+const spanOf = (x) => `${clock(x.start_time)} to ${x.end_time ? clock(x.end_time) : "now"}`;
 // Weekend ka ek din: (salary / 30) x 1.5
 const weekendPay = (salary) => round(salary / 30 * 1.5);
 function summary(m) {
-  const boxes = boxesOf(m), list = expensesOf(m), salary = monthRow(m)?.salary || 0, days = monthRow(m)?.weekend_days || 0;
+  const boxes = boxesOf(m), list = expensesOf(m), salary = monthRow(m)?.salary || 0, shifts = shiftsOf(m), days = new Set(shifts.map((x) => x.day)).size;
   const bonus = round(weekendPay(salary) * days), income = round(salary + bonus);
   const by = new Map(boxes.map((b) => [b.id, 0]));
   let loose = 0;
@@ -51,7 +60,7 @@ function summary(m) {
   // Chalte mahine mein dabbon ka paisa alag rakha hai. Mahina khatam to jo bacha, sab bachat.
   const plan = monthRow(m)?.saving_plan || 0, put = monthRow(m)?.saved || 0;
   const held = round(boxes.reduce((a, b) => a + Math.max(b.amount, by.get(b.id)), 0) + loose);
-  return { boxes, by, loose, salary, days, bonus, income, spent, plan, put, left: round(income - spent - put), free: round(income - (over ? spent + put : held + Math.max(plan, put))), over };
+  return { boxes, by, loose, salary, shifts, days, bonus, income, spent, plan, put, left: round(income - spent - put), free: round(income - (over ? spent + put : held + Math.max(plan, put))), over };
 }
 
 const totalSaved = () => round(Object.values(store.data.months).reduce((a, r) => a + (r.saved || 0), 0));
@@ -91,6 +100,17 @@ let deck = null, donut = null;
 const tone = (spent, amount) => spent > amount ? "var(--red)" : spent === amount && amount ? "var(--paper)" : spent >= amount * .8 && amount ? "var(--amber)" : "var(--blue)";
 const leftText = (spent, amount) => spent > amount ? `${money(round(spent - amount))} over` : spent === amount && amount ? "Fully paid" : `${money(round(amount - spent))} left`;
 
+const openShift = () => live("shifts").filter((x) => !x.end_time && x.day >= addDays(today(), -1)).sort((a, b) => b.day.localeCompare(a.day))[0];
+function shiftPanel(s) {
+  const on = openShift(), total = s.shifts.reduce((a, x) => a + lengthOf(x), 0);
+  return `<div class="bonus"><button class="shift-info" data-act="shifts"><b>Weekend shifts</b>
+      <span>${s.days ? `${s.days} ${s.days === 1 ? "day" : "days"}${total ? `, ${hours(total)}` : ""}` : "Log your start and end time"}</span>
+      <em>${s.days ? `+${money(s.bonus)} bonus` : `+${money(weekendPay(s.salary))} for each day`}</em></button>
+    <div class="shift-act">${on ? `<button class="go live" data-act="shift-end"><i></i>End now</button><small>since ${clock(on.start_time)}</small>`
+      : state.month === thisMonth() ? `<button class="go" data-act="shift-start">Start now</button>` : ""}
+      <button class="text-btn" data-act="shift-add">Add times</button></div></div>`;
+}
+
 function renderHome() {
   const s = summary(state.month), ready = !!monthRow(state.month);
   deck?.set({
@@ -112,9 +132,7 @@ function renderHome() {
   $("#boxes").innerHTML = `<div class="pairs"><div><span>Spent</span><b>${money(s.spent)}</b></div><div><span>${s.over ? "Left over" : "Free to spend"}</span><b class="${s.free < 0 ? "bad" : "blue"}">${money(s.free)}</b></div></div>
     <div class="save"><button class="save-info" data-act="savings"><b>Savings</b><strong>${money(totalSaved())}</strong><span>${s.put ? `${money(s.put)} saved this month` : s.plan ? "Nothing saved yet this month" : "Save a fixed amount every month"}</span></button>
       ${s.plan && !s.put ? `<button class="save-btn" data-act="deposit">Add ${money(s.plan)}</button>` : `<button class="save-btn quiet" data-act="savings">${s.put ? "Change" : "Set up"}</button>`}</div>
-    <div class="bonus"><div><b>Weekend days worked</b><span>${s.days ? `+${money(s.bonus)} bonus` : `+${money(weekendPay(s.salary))} for each day`}</span></div>
-      <button class="step" data-act="less" aria-label="One weekend day less" ${s.days ? "" : "disabled"}><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button><strong>${s.days}</strong>
-      <button class="step" data-act="plus" aria-label="One weekend day more" ${s.days >= 10 ? "disabled" : ""}><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button></div>
+    ${shiftPanel(s)}
     <div class="row-head"><h2>Budgets</h2><button class="text-btn" data-act="setup">Edit salary and budgets</button></div>
     ${s.boxes.length ? "" : `<div class="empty"><p>No budgets yet. Add them from "Edit salary and budgets".</p></div>`}
     <div class="grid">${s.boxes.map((b) => {
@@ -281,11 +299,57 @@ function setupSheet() {
     if (bad) { err.textContent = `Enter the ${bad.name} amount as a number.`; return; }
     sheet.close();
     const keep = new Set(list.map((l) => l.id));
-    put("months", { id: m, salary, currency: f.currency.value, weekend_days: now?.weekend_days || 0, saving_plan: plan, saved: now?.saved || 0 });
+    put("months", { id: m, salary, currency: f.currency.value, saving_plan: plan, saved: now?.saved || 0 });
     list.forEach((l, i) => put("boxes", { id: l.id || uid(), month: m, name: l.name, amount: amountOf(l.raw), sort: i, deleted: false }));
     boxesOf(m).filter((b) => rows.some((r) => r.id === b.id) && !keep.has(b.id)).forEach((b) => put("boxes", { id: b.id, deleted: true }));
     toast("Budgets saved");
   });
+}
+
+function shiftSheet(id) {
+  const x = id ? store.data.shifts[id] : null;
+  let day = x?.day;
+  if (!day) { // sab se qareebi guzra hua Saturday ya Sunday
+    day = state.month === thisMonth() ? today() : `${addMonths(state.month, 1)}-01`;
+    if (state.month !== thisMonth()) day = addDays(day, -1);
+    while (![0, 6].includes(parse(day).getDay())) day = addDays(day, -1);
+  }
+  open(`<form id="f">${head(x ? "Edit shift" : "Add weekend shift")}
+    <label>Day<input name="day" type="date" required value="${day}"></label><p class="muted" id="dayname"></p>
+    <div class="pair"><label>Start time<input name="start" type="time" required value="${x?.start_time || ""}"></label>
+    <label>End time<input name="end" type="time" value="${x?.end_time || ""}"></label></div>
+    <p class="muted" id="len">You can leave the end time empty and add it later.</p>
+    <p class="err" role="alert"></p><button class="main-btn wide">Save shift</button>
+    ${x ? `<button type="button" class="danger" data-act="shift-remove" data-id="${esc(id)}">Delete shift</button>` : ""}</form>`);
+  const f = $("#f");
+  const tell = () => {
+    $("#dayname").textContent = f.day.value ? longDay(f.day.value) : "";
+    if (!f.start.value || !f.end.value) { $("#len").textContent = "You can leave the end time empty and add it later."; return; }
+    const row = { start_time: f.start.value, end_time: f.end.value };
+    $("#len").textContent = `${hours(lengthOf(row))}${row.end_time < row.start_time ? ", ends the next morning" : ""}`;
+  };
+  tell(); f.addEventListener("input", tell);
+  f.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    if (f.start.value === f.end.value) { $(".err", f).textContent = "Start and end time are the same."; return; }
+    const row = { id: id || uid(), day: f.day.value, start_time: f.start.value, end_time: f.end.value || null, deleted: false };
+    sheet.close();
+    if (monthRow(row.day.slice(0, 7))) state.month = row.day.slice(0, 7);
+    put("shifts", row); toast("Shift saved");
+  });
+}
+
+function shiftsSheet() {
+  const s = summary(state.month), total = s.shifts.reduce((a, x) => a + lengthOf(x), 0);
+  open(`${head("Weekend shifts")}<p class="muted">${monthName(state.month)}</p><p class="big-total">${hours(total)}</p>
+    ${s.shifts.length ? `<div class="lines shifts">${s.shifts.map((x) => `<button data-act="shift-edit" data-id="${esc(x.id)}"><span>${longDay(x.day)}<small>${spanOf(x)}</small></span><b>${x.end_time ? hours(lengthOf(x)) : "Working"}</b></button>`).join("")}</div>`
+      : `<p class="muted" style="margin-bottom:18px">No shifts this month yet.</p>`}
+    <div class="stack"><button class="main-btn" data-act="shift-add">Add shift</button>${s.shifts.length ? `<button class="second" data-act="shift-copy">Copy times to send</button>` : ""}</div>`);
+}
+async function copyShifts(button) {
+  const s = summary(state.month), list = [...s.shifts].reverse();
+  const text = [`Weekend work, ${monthName(state.month)}`, ...list.map((x) => `${longDay(x.day)}: ${x.end_time ? `${spanOf(x)} (${hours(lengthOf(x))})` : `started ${clock(x.start_time)}`}`), `Total: ${hours(list.reduce((a, x) => a + lengthOf(x), 0))}`].join("\n");
+  try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; } catch { button.textContent = "Copy did not work"; }
 }
 
 function savingsSheet() {
@@ -363,9 +427,9 @@ addEventListener("pointerup", endSwipe);
 addEventListener("pointercancel", endSwipe);
 
 function exportBackup() {
-  const { months, boxes, expenses } = store.data;
+  const { months, boxes, expenses, shifts } = store.data;
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ months, boxes, expenses }, null, 2)], { type: "application/json" }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ months, boxes, expenses, shifts }, null, 2)], { type: "application/json" }));
   a.download = `hisaab-kitaab-${today()}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -379,11 +443,20 @@ document.addEventListener("click", (e) => {
   else if (mode) { state.mode = mode; render(); }
   else if (week) { state.week = addDays(state.week, +week); render(); }
   else if (act === "prev" || act === "next") { state.month = addMonths(state.month, act === "prev" ? -1 : 1); render(); }
-  else if (act === "plus" || act === "less") {
-    const days = Math.max(0, Math.min(10, (monthRow(state.month).weekend_days || 0) + (act === "plus" ? 1 : -1)));
-    put("months", { id: state.month, weekend_days: days });
-    $(`[data-act="${act}"]`)?.focus();
+  else if (act === "shifts") shiftsSheet();
+  else if (act === "shift-add") shiftSheet();
+  else if (act === "shift-edit") shiftSheet(id);
+  else if (act === "shift-start") {
+    const row = { id: uid(), day: today(), start_time: nowTime(), end_time: null, deleted: false };
+    put("shifts", row); toast(`Started at ${clock(row.start_time)}`, () => put("shifts", { id: row.id, deleted: true }));
   }
+  else if (act === "shift-end") {
+    const row = openShift(); if (!row) return;
+    put("shifts", { id: row.id, end_time: nowTime() });
+    toast(`Ended at ${clock(nowTime())}`, () => put("shifts", { id: row.id, end_time: null }));
+  }
+  else if (act === "shift-remove") { sheet.close(); put("shifts", { id, deleted: true }); toast("Shift deleted", () => put("shifts", { id, deleted: false })); }
+  else if (act === "shift-copy") copyShifts(b);
   else if (act === "add") expenseSheet({ boxId: id });
   else if (act === "edit") expenseSheet({ id });
   else if (act === "savings") savingsSheet();
