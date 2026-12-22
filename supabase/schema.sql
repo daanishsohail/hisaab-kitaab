@@ -1,4 +1,4 @@
--- Hisaab Kitaab: chaar tables. Har user sirf apna data dekh aur badal sakta hai.
+-- Hisaab Kitaab: chhe tables. Har user sirf apna data dekh aur badal sakta hai.
 
 create table if not exists public.months (
   user_id  uuid not null default auth.uid() references auth.users (id) on delete cascade,
@@ -63,3 +63,38 @@ create policy "apna data" on public.shifts for all to authenticated
 
 revoke all on public.months, public.boxes, public.expenses, public.shifts from anon;
 grant select, insert, update, delete on public.months, public.boxes, public.expenses, public.shifts to authenticated;
+
+-- Dues: logon ke khaate. gave = maine diya, got = mujhe mila.
+create table if not exists public.people (
+  id      uuid primary key,
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name    text not null,
+  due_on  date,
+  deleted boolean not null default false
+);
+
+create table if not exists public.dues (
+  id        uuid primary key,
+  user_id   uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  person_id uuid not null references public.people (id) on delete cascade,
+  kind      text not null check (kind in ('gave', 'got')),
+  amount    numeric(14,2) not null check (amount > 0),
+  note      text not null default '',
+  day       date not null,
+  created   bigint not null default 0,
+  deleted   boolean not null default false
+);
+
+create index if not exists people_user on public.people (user_id);
+create index if not exists dues_user on public.dues (user_id, person_id);
+
+alter table public.people enable row level security;
+alter table public.dues enable row level security;
+
+create policy "apna data" on public.people for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy "apna data" on public.dues for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+revoke all on public.people, public.dues from anon;
+grant select, insert, update, delete on public.people, public.dues to authenticated;
