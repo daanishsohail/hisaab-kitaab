@@ -4,7 +4,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 
 const TABLES = ["months", "boxes", "expenses", "shifts"];
 const COLUMNS = {
-  months: ["id", "salary", "currency", "saving_plan", "saved"],
+  months: ["id", "salary", "currency", "saving_plan", "saved", "weekend_days", "bonus_received"],
   boxes: ["id", "month", "name", "amount", "sort", "deleted"],
   expenses: ["id", "box_id", "amount", "note", "spent_on", "created", "deleted"],
   shifts: ["id", "day", "start_time", "end_time", "deleted"],
@@ -83,7 +83,7 @@ async function doSync() {
         const { data: rows, error } = await cloud.from(t).select(COLUMNS[t].join(",")).order("id").range(from, from + 999);
         if (error) throw error;
         for (const r of rows) {
-          for (const k of ["salary", "saving_plan", "saved"]) if (k in r) r[k] = Number(r[k]);
+          for (const k of ["salary", "saving_plan", "saved", "bonus_received"]) if (k in r) r[k] = Number(r[k]);
           if ("amount" in r) r.amount = Number(r.amount);
           fresh[t][r.id] = r;
         }

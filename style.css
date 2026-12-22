@@ -49,7 +49,7 @@ main { max-width: 1120px; margin: auto; padding: 0 16px; }
 .go.live { background: #ff6469; color: #2b0205; } .go i { width: 10px; height: 10px; border-radius: 50%; background: #2b0205; animation: blink 1.2s infinite alternate; }
 @keyframes blink { to { opacity: .25; } }
 .lines.shifts { padding: 0 6px; } .lines.shifts button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 62px; padding: 8px 10px; text-align: left; } .lines.shifts button + button { border-top: 1px solid #1a2438; } .lines.shifts small { display: block; color: var(--soft); }
-#dayname { margin: -6px 0 14px; } #len { margin: -4px 0 12px; }
+#expect { margin: -4px 0 8px; } #dayname { margin: -6px 0 14px; } #len { margin: -4px 0 12px; }
 
 .row-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 6px; }
 h2 { font-size: 1.25rem; font-weight: 650; }

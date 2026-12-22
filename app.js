@@ -48,11 +48,13 @@ const clock = (t) => { const [h, m] = t.split(":").map(Number); return `${h % 12
 const nowTime = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const longDay = (d) => `${DAYS[parse(d).getDay()]}, ${short(d)}`;
 const spanOf = (x) => `${clock(x.start_time)} to ${x.end_time ? clock(x.end_time) : "now"}`;
-// Weekend ka ek din: (salary / 30) x 1.5
-const weekendPay = (salary) => round(salary / 30 * 1.5);
+// Weekend ka ek din: (salary / 26 kaam ke din) x 1.5
+const weekendPay = (salary, days = 1) => Math.round(salary / 26 * 1.5 * days);
 function summary(m) {
   const boxes = boxesOf(m), list = expensesOf(m), salary = monthRow(m)?.salary || 0, shifts = shiftsOf(m), days = new Set(shifts.map((x) => x.day)).size;
-  const bonus = round(weekendPay(salary) * days), income = round(salary + bonus);
+  const planned = Math.max(days, monthRow(m)?.weekend_days || 0), expected = weekendPay(salary, planned);
+  // Kamai mein sirf woh bonus ginte hain jo haath mein aa gaya.
+  const bonus = monthRow(m)?.bonus_received || 0, income = round(salary + bonus);
   const by = new Map(boxes.map((b) => [b.id, 0]));
   let loose = 0;
   for (const e of list) by.has(e.box_id) ? by.set(e.box_id, round(by.get(e.box_id) + e.amount)) : (loose = round(loose + e.amount));
@@ -60,7 +62,7 @@ function summary(m) {
   // Chalte mahine mein dabbon ka paisa alag rakha hai. Mahina khatam to jo bacha, sab bachat.
   const plan = monthRow(m)?.saving_plan || 0, put = monthRow(m)?.saved || 0;
   const held = round(boxes.reduce((a, b) => a + Math.max(b.amount, by.get(b.id)), 0) + loose);
-  return { boxes, by, loose, salary, shifts, days, bonus, income, spent, plan, put, left: round(income - spent - put), free: round(income - (over ? spent + put : held + Math.max(plan, put))), over };
+  return { boxes, by, loose, salary, shifts, days, planned, expected, bonus, income, spent, plan, put, left: round(income - spent - put), free: round(income - (over ? spent + put : held + Math.max(plan, put))), over };
 }
 
 const totalSaved = () => round(Object.values(store.data.months).reduce((a, r) => a + (r.saved || 0), 0));
@@ -104,8 +106,9 @@ const openShift = () => live("shifts").filter((x) => !x.end_time && x.day >= add
 function shiftPanel(s) {
   const on = openShift(), total = s.shifts.reduce((a, x) => a + lengthOf(x), 0);
   return `<div class="bonus"><button class="shift-info" data-act="shifts"><b>Weekend shifts</b>
-      <span>${s.days ? `${s.days} ${s.days === 1 ? "day" : "days"}${total ? `, ${hours(total)}` : ""}` : "Log your start and end time"}</span>
-      <em>${s.days ? `+${money(s.bonus)} bonus` : `+${money(weekendPay(s.salary))} for each day`}</em></button>
+      <span>${s.planned ? `Expected ${money(s.expected)} for ${s.planned} ${s.planned === 1 ? "day" : "days"}` : `${money(weekendPay(s.salary))} for each day`}</span>
+      <span>${s.days ? `${s.days} logged${total ? `, ${hours(total)}` : ""}` : "No times logged yet"}</span>
+      <em>${s.bonus ? `${money(s.bonus)} received` : "Bonus not received yet"}</em></button>
     <div class="shift-act">${on ? `<button class="go live" data-act="shift-end"><i></i>End now</button><small>since ${clock(on.start_time)}</small>`
       : state.month === thisMonth() ? `<button class="go" data-act="shift-start">Start now</button>` : ""}
       <button class="text-btn" data-act="shift-add">Add times</button></div></div>`;
@@ -344,7 +347,19 @@ function shiftsSheet() {
   open(`${head("Weekend shifts")}<p class="muted">${monthName(state.month)}</p><p class="big-total">${hours(total)}</p>
     ${s.shifts.length ? `<div class="lines shifts">${s.shifts.map((x) => `<button data-act="shift-edit" data-id="${esc(x.id)}"><span>${longDay(x.day)}<small>${spanOf(x)}</small></span><b>${x.end_time ? hours(lengthOf(x)) : "Working"}</b></button>`).join("")}</div>`
       : `<p class="muted" style="margin-bottom:18px">No shifts this month yet.</p>`}
-    <div class="stack"><button class="main-btn" data-act="shift-add">Add shift</button>${s.shifts.length ? `<button class="second" data-act="shift-copy">Copy times to send</button>` : ""}</div>`);
+    <form id="f"><h2 style="margin:4px 0 10px">Bonus</h2><div class="pair"><label>Weekend days this month<input name="days" inputmode="numeric" autocomplete="off" value="${s.planned || ""}" placeholder="0"></label>
+    <label>Bonus received<input name="got" inputmode="decimal" autocomplete="off" value="${s.bonus || ""}" placeholder="0"></label></div>
+    <p class="muted" id="expect"></p><p class="err" role="alert"></p><button class="main-btn wide" style="margin-bottom:10px">Save bonus</button></form>
+    <div class="stack"><button class="second" data-act="shift-add">Add shift times</button>${s.shifts.length ? `<button class="second" data-act="shift-copy">Copy times to send</button>` : ""}</div>`);
+  const f = $("#f"), count = () => { const n = Number(f.days.value || 0); return Number.isInteger(n) && n >= 0 && n <= 10 ? n : NaN; };
+  const tell = () => { const n = count(); $("#expect").textContent = n ? `Expected ${money(weekendPay(s.salary, n))}, at ${money(weekendPay(s.salary))} a day. Only received money counts as earned.` : "Only received money counts as earned."; };
+  tell(); f.addEventListener("input", tell);
+  f.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const got = amountOf(f.got.value), n = count();
+    if (Number.isNaN(got) || Number.isNaN(n)) { $(".err", f).textContent = "Enter days from 0 to 10, and the bonus as a number."; return; }
+    const m = state.month; sheet.close(); put("months", { id: m, weekend_days: n, bonus_received: got }); toast("Bonus saved");
+  });
 }
 async function copyShifts(button) {
   const s = summary(state.month), list = [...s.shifts].reverse();
