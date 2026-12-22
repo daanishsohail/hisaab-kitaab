@@ -1,0 +1,47 @@
+-- Hisaab Kitaab: teen tables. Har user sirf apna data dekh aur badal sakta hai.
+
+create table if not exists public.months (
+  user_id  uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  id       text not null check (id ~ '^\d{4}-\d{2}$'),   -- jaise 2026-12
+  salary   numeric(14,2) not null default 0 check (salary >= 0),
+  currency text not null default 'Rs',
+  primary key (user_id, id)
+);
+
+create table if not exists public.boxes (
+  id      uuid primary key,
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  month   text not null,
+  name    text not null,
+  amount  numeric(14,2) not null default 0 check (amount >= 0),
+  sort    integer not null default 0,
+  deleted boolean not null default false
+);
+
+create table if not exists public.expenses (
+  id       uuid primary key,
+  user_id  uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  box_id   uuid references public.boxes (id) on delete set null,
+  amount   numeric(14,2) not null check (amount > 0),
+  note     text not null default '',
+  spent_on date not null,
+  created  bigint not null default 0,
+  deleted  boolean not null default false
+);
+
+create index if not exists boxes_user on public.boxes (user_id);
+create index if not exists expenses_user on public.expenses (user_id, spent_on);
+
+alter table public.months   enable row level security;
+alter table public.boxes    enable row level security;
+alter table public.expenses enable row level security;
+
+create policy "apna data" on public.months for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy "apna data" on public.boxes for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy "apna data" on public.expenses for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+revoke all on public.months, public.boxes, public.expenses from anon;
+grant select, insert, update, delete on public.months, public.boxes, public.expenses to authenticated;
