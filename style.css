@@ -97,7 +97,7 @@ h2 { font-size: 1.25rem; font-weight: 650; }
 .main-btn { background: var(--blue); color: #001a3d; font-weight: 700; border-radius: 14px; min-height: 52px; padding: 0 24px; }
 .main-btn:disabled { opacity: .5; }
 
-.tabs { position: fixed; z-index: 5; inset: auto 0 0; background: #060a13f5; border-top: 1px solid #ffffff14; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 4px; align-items: center; }
+.tabs { position: fixed; z-index: 5; inset: auto 0 0; background: #060a13f5; border-top: 1px solid #ffffff14; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(4, 1fr) auto; gap: 4px; align-items: center; }
 .tabs button { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .78rem; color: var(--soft); min-height: 52px; justify-content: center; border-radius: 12px; }
 .tabs button.on { color: var(--paper); } .tabs button.on svg { color: var(--blue); }
 .tabs .add { background: var(--blue); color: #001a3d; width: 60px; height: 56px; border-radius: 18px; margin-left: 6px; }
@@ -133,12 +133,20 @@ input.big { font-size: 2.3rem; font-weight: 700; height: 76px; text-align: cente
   .tabs { inset: auto auto 20px 50%; transform: translateX(-50%); border: 1px solid #ffffff1c; border-radius: 24px; padding: 8px; }
   .tabs button { padding: 0 20px; } .tabs .add { width: auto; flex-direction: row; font-weight: 700; font-size: .95rem; gap: 6px; }
   .tabs .add span { position: static; width: auto; height: auto; clip-path: none; }
-  #list, #report { max-width: 680px; margin: auto; }
+  #list, #report, #dues { max-width: 680px; margin: auto; }
 }
 @media (min-width: 960px) {
   #home.on { display: grid; grid-template-columns: 500px 1fr; gap: 40px; align-items: start; }
   .hero { position: sticky; top: 12px; width: 100%; margin: 0; } #deck { height: 480px; } #boxes { padding-top: 14px; }
 }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 18px; }
+.sides button { text-align: left; border-radius: 20px; padding: 14px 16px; background: var(--panel); border: 2px solid transparent; min-width: 0; } .sides span { color: var(--soft); display: block; } .sides b { font-size: 1.45rem; font-weight: 700; overflow-wrap: anywhere; }
+.sides [aria-pressed=true] { border-color: var(--blue); background: #14254ae6; } .sides [data-side=pay][aria-pressed=true] { border-color: #ff8a5c; background: #3a1c1ae6; }
+.people { display: grid; gap: 10px; } .person { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; background: var(--panel); border: 1px solid #1f2c45; border-radius: 18px; padding: 12px 16px 12px 12px; min-height: 72px; }
+.person i { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 1.2rem; background: #22407c; flex: none; } .person span { flex: 1; min-width: 0; } .person b { display: block; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .person small { color: var(--soft); font-size: .9rem; } .person strong { font-size: 1.15rem; font-weight: 700; white-space: nowrap; }
+.person.late { background: #3a1218e6; border-color: #a3343c; } .person.late i { background: #a3343c; } .person.late small { color: #ffb0b3; font-weight: 600; } .people.done { opacity: .75; }
+.give { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; } .got { color: #35d49a; } .chips span.plain { padding: 0 16px; } #after { min-height: 1.45em; margin: -4px 0 6px; }
+
 /* Peeche ki halki animation: sirf transform hilta hai, blur nahi, taake phone par bhi halka rahe. */
 .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #02040a; pointer-events: none; }
 .bg i { position: absolute; width: 90vmax; height: 90vmax; border-radius: 50%; will-change: transform; }

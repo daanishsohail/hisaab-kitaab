@@ -96,7 +96,7 @@ const ARROW = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d <
 const COLORS = ["#2f7df6", "#e08a12", "#12a386", "#e0507a", "#8a66f0", "#e8642c", "#8795ad", "#2aa9d6"];
 const DARK = ["#123a86", "#7a4504", "#065446", "#7a2040", "#432a94"];
 /* ---------- Screen ---------- */
-const state = { tab: "home", month: thisMonth(), mode: "week", week: monday(today()) };
+const state = { tab: "home", side: "receive", month: thisMonth(), mode: "week", week: monday(today()) };
 let deck = null, donut = null;
 
 const tone = (spent, amount) => spent > amount ? "var(--red)" : spent === amount && amount ? "var(--paper)" : spent >= amount * .8 && amount ? "var(--amber)" : "var(--blue)";
@@ -207,13 +207,16 @@ function renderReport() {
 }
 
 function render() {
-  $("#month").textContent = monthName(state.month);
+  const dues = state.tab === "dues";
+  $("#month").textContent = dues ? "Dues" : monthName(state.month);
+  document.querySelectorAll('.top [data-act="prev"], .top [data-act="next"]').forEach((b) => (b.style.visibility = dues ? "hidden" : ""));
+  $(".tabs .add span").textContent = dues ? "Add due" : "Add expense";
   $('[data-act="next"]').disabled = state.month >= addMonths(thisMonth(), 1);
   document.querySelectorAll("[data-tab]").forEach((b) => { b.classList.toggle("on", b.dataset.tab === state.tab); b.toggleAttribute("aria-current", b.dataset.tab === state.tab); });
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === state.tab));
   const [cls, text] = { local: ["", "This device only"], "signed-out": ["wait", "Log in"], syncing: ["wait", "Saving"], synced: ["ok", "Saved"], offline: ["wait", "Offline"], error: ["bad", "Not saved"] }[store.status];
   $("#dot").className = cls; $("#sync").textContent = text;
-  ({ home: renderHome, list: renderList, report: renderReport })[state.tab]();
+  ({ home: renderHome, list: renderList, report: renderReport, dues: renderDues })[state.tab]();
 }
 
 /* ---------- Sheets ---------- */
@@ -367,6 +370,104 @@ async function copyShifts(button) {
   try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; } catch { button.textContent = "Copy did not work"; }
 }
 
+/* ---------- Dues: har bande ka khaata, mahine ke budget se alag ---------- */
+// gave: maine diya (woh mera qarzdar), got: mujhe mila.
+const entriesOf = (id) => live("dues").filter((d) => d.person_id === id).sort((a, b) => b.day.localeCompare(a.day) || b.created - a.created);
+const balanceOf = (id) => sum(entriesOf(id), (d) => d.kind === "gave" ? d.amount : -d.amount);
+const oweText = (name, n) => n > 0 ? `${name} owes you ${money(n)}` : n < 0 ? `You owe ${name} ${money(-n)}` : `You and ${name} are settled`;
+function dueState(person) {
+  if (!person.due_on) return { text: "No return date", late: false };
+  const left = Math.round((parse(person.due_on) - parse(today())) / 864e5);
+  const text = left < 0 ? `${-left} ${left === -1 ? "day" : "days"} late` : left === 0 ? "Due today" : left === 1 ? "Due tomorrow" : `Due ${short(person.due_on)}`;
+  return { text, late: left <= 3 };
+}
+function renderDues() {
+  const all = live("people").map((p) => ({ p, n: balanceOf(p.id) }));
+  const receive = all.filter((x) => x.n > 0), pay = all.filter((x) => x.n < 0), done = all.filter((x) => !x.n);
+  const order = (a, b) => (a.p.due_on || "9999").localeCompare(b.p.due_on || "9999") || Math.abs(b.n) - Math.abs(a.n);
+  const list = (state.side === "receive" ? receive : pay).sort(order);
+  const card = ({ p, n }) => { const d = dueState(p); return `<button class="person ${n && d.late ? "late" : ""}" data-act="person" data-id="${esc(p.id)}"><i>${esc([...p.name][0].toUpperCase())}</i>
+    <span><b>${esc(p.name)}</b><small>${n ? d.text : "Settled"}</small></span><strong>${n ? money(Math.abs(n)) : ""}</strong></button>`; };
+  $("#dues").innerHTML = `<div class="sides"><button data-side="receive" aria-pressed="${state.side === "receive"}"><span>To receive</span><b>${money(sum(receive, (x) => x.n))}</b></button>
+      <button data-side="pay" aria-pressed="${state.side === "pay"}"><span>To pay</span><b>${money(-sum(pay, (x) => x.n))}</b></button></div>
+    ${list.length ? `<div class="people">${list.map(card).join("")}</div>` : `<div class="empty"><h2>${state.side === "receive" ? "Nobody owes you money" : "You owe nobody"}</h2><p>${state.side === "receive" ? "When you give someone money, add it here with their name." : "When you take money from someone, add it here with their name."}</p></div>`}
+    ${done.length ? `<h2 style="margin:26px 0 10px">Settled</h2><div class="people done">${done.map(card).join("")}</div>` : ""}`;
+}
+
+function personSheet(id) {
+  const p = store.data.people[id], n = balanceOf(id), list = entriesOf(id), d = dueState(p);
+  open(`${head(esc(p.name))}<p class="muted">${n > 0 ? "Owes you" : n < 0 ? "You owe" : "All settled"}</p><p class="big-total ${n < 0 ? "bad" : ""}" style="margin-bottom:4px">${money(Math.abs(n))}</p>
+    <p class="${n && d.late ? "bad" : "muted"}" style="margin-bottom:16px">${n ? d.text : "Nothing left to pay on either side."}</p>
+    <div class="give"><button class="main-btn" data-act="due-gave" data-id="${esc(id)}">I gave</button><button class="second" data-act="due-got" data-id="${esc(id)}">I got</button></div>
+    ${n ? `<button class="second wide" data-act="settle" data-id="${esc(id)}">${n > 0 ? `Got all ${money(n)} back` : `Paid all ${money(-n)} back`}</button>` : ""}
+    ${list.length ? `<div class="lines shifts" style="margin-top:18px">${list.map((x) => `<button data-act="due-edit" data-id="${esc(x.id)}"><span>${esc(x.note || (x.kind === "gave" ? "I gave" : "I got"))}<small>${dayName(x.day)}${x.note ? `, ${x.kind === "gave" ? "I gave" : "I got"}` : ""}</small></span><b class="${x.kind === "gave" ? "" : "got"}">${x.kind === "gave" ? "+" : "-"}${money(x.amount)}</b></button>`).join("")}</div>` : ""}
+    <div class="stack"><button class="second" data-act="person-edit" data-id="${esc(id)}">Change name or return date</button>${list.length ? `<button class="second" data-act="due-copy" data-id="${esc(id)}">Copy account to send</button>` : ""}</div>`);
+}
+
+function dueSheet({ personId, entryId, kind } = {}) {
+  const e = entryId ? store.data.dues[entryId] : null, person = store.data.people[e?.person_id || personId];
+  const picked = e?.kind || kind || (state.side === "pay" ? "got" : "gave");
+  open(`<form id="f">${head(e ? "Edit entry" : person ? esc(person.name) : "Add due")}
+    <fieldset class="chips"><legend>What happened?</legend>${[["gave", "I gave money"], ["got", "I got money"]].map(([v, t]) => `<label><input type="radio" name="kind" value="${v}" ${picked === v ? "checked" : ""}><span class="plain">${t}</span></label>`).join("")}</fieldset>
+    ${person ? "" : `<label>Person's name<input name="who" maxlength="40" autocomplete="off" list="names" required placeholder="Ali"></label><datalist id="names">${live("people").map((p) => `<option value="${esc(p.name)}">`).join("")}</datalist>`}
+    <label>Amount (${esc(currency())})<input class="big" name="amount" inputmode="decimal" autocomplete="off" required value="${e ? e.amount : ""}" placeholder="0"></label>
+    <label>Note<input name="note" maxlength="120" autocomplete="off" value="${esc(e?.note || "")}" placeholder="Lunch, optional"></label>
+    <div class="pair"><label>Date<input name="day" type="date" required value="${e?.day || today()}"></label><label>Return by<input name="due" type="date" value="${person?.due_on || ""}"></label></div>
+    <p class="muted" id="after"></p><p class="err" role="alert"></p><button class="main-btn wide">${e ? "Save changes" : "Save entry"}</button>
+    ${e ? `<button type="button" class="danger" data-act="due-remove" data-id="${esc(entryId)}">Delete entry</button>` : ""}</form>`);
+  const f = $("#f"), match = () => person || live("people").find((p) => p.name.toLowerCase() === f.who.value.trim().toLowerCase());
+  let old = null;
+  const tell = () => {
+    const p = match(), amount = amountOf(f.amount.value), name = p?.name || f.who?.value.trim();
+    if (!person && p?.id !== old) { old = p?.id; if (p?.due_on) f.due.value = p.due_on; }
+    const before = p ? balanceOf(p.id) - (e ? (e.kind === "gave" ? e.amount : -e.amount) : 0) : 0;
+    $("#after").textContent = name && amount > 0 ? `After this: ${oweText(name, round(before + (f.kind.value === "gave" ? amount : -amount)))}.` : "";
+  };
+  tell(); f.addEventListener("input", tell);
+  (person ? f.amount : f.who).focus();
+  f.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const amount = amountOf(f.amount.value), name = person?.name || f.who.value.trim();
+    if (!name) { $(".err", f).textContent = "Enter the person's name."; return; }
+    if (!(amount > 0)) { $(".err", f).textContent = "Enter the amount as a number, like 500."; f.amount.focus(); return; }
+    const p = match(), pid = p?.id || uid(), due = f.due.value || null;
+    if (!p || (p.due_on || null) !== due) put("people", { id: pid, name: p?.name || name, due_on: due, deleted: false });
+    put("dues", { id: entryId || uid(), person_id: pid, kind: f.kind.value, amount, note: f.note.value.trim(), day: f.day.value, created: e?.created || Date.now(), deleted: false });
+    const n = balanceOf(pid);
+    if (n) state.side = n > 0 ? "receive" : "pay";
+    render();
+    if (person) personSheet(pid); else sheet.close();
+    toast(oweText(p?.name || name, n));
+  });
+}
+
+function personEdit(id) {
+  const p = store.data.people[id];
+  open(`<form id="f">${head("Edit person")}<label>Name<input name="who" maxlength="40" autocomplete="off" required value="${esc(p.name)}"></label>
+    <label>Return by<input name="due" type="date" value="${p.due_on || ""}"></label><p class="err" role="alert"></p><button class="main-btn wide">Save changes</button>
+    <button type="button" class="danger" data-act="person-remove" data-id="${esc(id)}">Delete person and account</button></form>`);
+  const f = $("#f");
+  f.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const name = f.who.value.trim();
+    if (!name) { $(".err", f).textContent = "Enter the person's name."; return; }
+    if (live("people").some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) { $(".err", f).textContent = "Another person already has this name."; return; }
+    put("people", { id, name, due_on: f.due.value || null }); personSheet(id);
+  });
+}
+
+function settle(id) {
+  const p = store.data.people[id], n = balanceOf(id), row = { id: uid(), person_id: id, kind: n > 0 ? "got" : "gave", amount: Math.abs(n), note: "Settled", day: today(), created: Date.now(), deleted: false }, due = p.due_on || null;
+  sheet.close(); put("dues", row); put("people", { id, due_on: null });
+  toast(`Settled with ${p.name}`, () => { put("dues", { id: row.id, deleted: true }); put("people", { id, due_on: due }); });
+}
+
+async function copyDues(id, button) {
+  const p = store.data.people[id];
+  const text = [`Account with ${p.name}`, ...entriesOf(id).reverse().map((x) => `${short(x.day)}: ${x.kind === "gave" ? "I gave" : "I got"} ${money(x.amount)}${x.note ? ` (${x.note})` : ""}`), oweText(p.name, balanceOf(id)), ...(p.due_on && balanceOf(id) ? [`Return by ${short(p.due_on)}`] : [])].join("\n");
+  try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; } catch { button.textContent = "Copy did not work"; }
+}
+
 function savingsSheet() {
   const m = state.month, now = monthRow(m), past = Object.values(store.data.months).filter((r) => r.saved > 0).sort((a, b) => b.id.localeCompare(a.id));
   open(`<form id="f">${head("Savings")}<p class="muted">Total saved</p><p class="big-total">${money(totalSaved())}</p>
@@ -442,9 +543,9 @@ addEventListener("pointerup", endSwipe);
 addEventListener("pointercancel", endSwipe);
 
 function exportBackup() {
-  const { months, boxes, expenses, shifts } = store.data;
+  const { months, boxes, expenses, shifts, people, dues } = store.data;
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ months, boxes, expenses, shifts }, null, 2)], { type: "application/json" }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ months, boxes, expenses, shifts, people, dues }, null, 2)], { type: "application/json" }));
   a.download = `hisaab-kitaab-${today()}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -453,8 +554,9 @@ function exportBackup() {
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b || b.disabled || justSwiped) return;
-  const { act, tab, mode, week, id } = b.dataset;
+  const { act, tab, mode, week, side, id } = b.dataset;
   if (tab) { state.tab = tab; render(); scrollTo(0, 0); }
+  else if (side) { state.side = side; render(); }
   else if (mode) { state.mode = mode; render(); }
   else if (week) { state.week = addDays(state.week, +week); render(); }
   else if (act === "prev" || act === "next") { state.month = addMonths(state.month, act === "prev" ? -1 : 1); render(); }
@@ -472,7 +574,18 @@ document.addEventListener("click", (e) => {
   }
   else if (act === "shift-remove") { sheet.close(); put("shifts", { id, deleted: true }); toast("Shift deleted", () => put("shifts", { id, deleted: false })); }
   else if (act === "shift-copy") copyShifts(b);
-  else if (act === "add") expenseSheet({ boxId: id });
+  else if (act === "add") state.tab === "dues" ? dueSheet() : expenseSheet({ boxId: id });
+  else if (act === "person") personSheet(id);
+  else if (act === "person-edit") personEdit(id);
+  else if (act === "due-gave" || act === "due-got") dueSheet({ personId: id, kind: act.slice(4) });
+  else if (act === "due-edit") dueSheet({ entryId: id });
+  else if (act === "due-copy") copyDues(id, b);
+  else if (act === "settle") settle(id);
+  else if (act === "due-remove") { sheet.close(); put("dues", { id, deleted: true }); toast("Entry deleted", () => put("dues", { id, deleted: false })); }
+  else if (act === "person-remove") {
+    const rows = entriesOf(id).map((x) => x.id), set = (deleted) => { rows.forEach((r) => put("dues", { id: r, deleted })); put("people", { id, deleted }); };
+    sheet.close(); set(true); toast("Account deleted", () => set(false));
+  }
   else if (act === "edit") expenseSheet({ id });
   else if (act === "savings") savingsSheet();
   else if (act === "deposit") {

@@ -1,5 +1,5 @@
 // App ki files offline ke liye. Naya version pehle network se, warna cache se.
-const CACHE = "hisaab-v4";
+const CACHE = "hisaab-v5";
 const FILES = ["./", "style.css", "app.js", "store.js", "scene.js", "config.js", "manifest.webmanifest", "icons/icon-192.png",
   "vendor/three.module.min.js", "vendor/RoomEnvironment.js", "vendor/supabase.js", "vendor/saira.woff2"];
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" }))))); });
