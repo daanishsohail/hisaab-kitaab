@@ -5,6 +5,9 @@ create table if not exists public.months (
   id       text not null check (id ~ '^\d{4}-\d{2}$'),   -- jaise 2026-12
   salary   numeric(14,2) not null default 0 check (salary >= 0),
   currency text not null default 'Rs',
+  weekend_days integer not null default 0 check (weekend_days between 0 and 10),
+  saving_plan numeric(14,2) not null default 0 check (saving_plan >= 0),
+  saved numeric(14,2) not null default 0 check (saved >= 0),
   primary key (user_id, id)
 );
 
