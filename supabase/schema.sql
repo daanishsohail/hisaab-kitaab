@@ -7,6 +7,8 @@ create table if not exists public.months (
   currency text not null default 'Rs',
   saving_plan numeric(14,2) not null default 0 check (saving_plan >= 0),
   saved numeric(14,2) not null default 0 check (saved >= 0),
+  weekend_days integer not null default 0 check (weekend_days between 0 and 10),
+  bonus_received numeric(14,2) not null default 0 check (bonus_received >= 0),
   primary key (user_id, id)
 );
 
