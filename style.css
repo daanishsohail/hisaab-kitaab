@@ -158,3 +158,13 @@ input.big { font-size: 2.3rem; font-weight: 700; height: 76px; text-align: cente
 @keyframes drift { from { transform: translate(-6vmax, -4vmax) scale(.9); } to { transform: translate(18vmax, 13vmax) scale(1.15); } }
 @keyframes flow { to { transform: translateX(-25%); } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+
+.ledger { margin: -4px 0 20px; padding: 6px 16px; border: 1px solid var(--line); border-radius: 18px; background: rgba(8,12,22,.6); }
+.led { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--soft); font: inherit; text-align: left; }
+button.led { cursor: pointer; }
+.led b { color: var(--paper); font-weight: 600; white-space: nowrap; } .led b.in { color: #35d39a; } .led b.bad { color: var(--red); }
+.led.total { border-bottom: 0; } .led.total span { color: var(--paper); font-weight: 600; } .led.total b { font-size: 1.25rem; font-weight: 700; }
+.three + .ledger { margin-top: 18px; }
+.quick { display: flex; flex-wrap: wrap; gap: 8px; margin: -2px 0 14px; }
+.quick button { min-height: 40px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px; background: none; color: var(--soft); font: inherit; font-size: .92rem; cursor: pointer; }
+.quick button.on { border-color: var(--blue); color: var(--paper); background: rgba(61,139,255,.18); }

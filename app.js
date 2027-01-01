@@ -62,7 +62,10 @@ function summary(m) {
   // Chalte mahine mein dabbon ka paisa alag rakha hai. Mahina khatam to jo bacha, sab bachat.
   const plan = monthRow(m)?.saving_plan || 0, put = monthRow(m)?.saved || 0;
   const held = round(boxes.reduce((a, b) => a + Math.max(b.amount, by.get(b.id)), 0) + loose);
-  return { boxes, by, loose, salary, shifts, days, planned, expected, bonus, income, spent, plan, put, left: round(income - spent - put), free: round(income - (over ? spent + put : held + Math.max(plan, put))), over };
+  // Udhaar jeb se nikalta hai (ya jeb mein aata hai), is liye bacha hua paisa badalta hai, lekin yeh kharcha nahi.
+  const dues = live("dues").filter((d) => d.day.startsWith(m) && store.data.people[d.person_id] && !store.data.people[d.person_id].deleted);
+  const gave = sum(dues.filter((d) => d.kind === "gave")), got = sum(dues.filter((d) => d.kind === "got")), lent = round(gave - got);
+  return { boxes, by, loose, salary, shifts, days, planned, expected, bonus, income, spent, plan, put, gave, got, lent, left: round(income - spent - put - lent), free: round(income - lent - (over ? spent + put : held + Math.max(plan, put))), over };
 }
 
 const totalSaved = () => round(Object.values(store.data.months).reduce((a, r) => a + (r.saved || 0), 0));
@@ -114,11 +117,23 @@ function shiftPanel(s) {
       <button class="text-btn" data-act="shift-add">Add times</button></div></div>`;
 }
 
+// Poora hisaab ek nazar mein: kya aaya, kahan gaya, kya bacha.
+function ledger(s) {
+  const row = (name, n, sign, act = "") => `<${act ? `button ${act}` : "div"} class="led"><span>${name}</span><b class="${sign === "+" ? "in" : ""}">${sign ? `${sign} ` : ""}${money(n)}</b></${act ? "button" : "div"}>`;
+  return `<div class="ledger">${row("Salary", s.salary, "")}
+    ${s.bonus ? row("Weekend shifts", s.bonus, "+", 'data-act="shifts"') : ""}
+    ${s.got ? row("Got from people", s.got, "+", 'data-tab="dues"') : ""}
+    ${row("Spent", s.spent, "-", 'data-tab="list"')}
+    ${s.put ? row("Saved", s.put, "-", 'data-act="savings"') : ""}
+    ${s.gave ? row("Gave to people", s.gave, "-", 'data-tab="dues"') : ""}
+    <div class="led total"><span>Money left</span><b class="${s.left < 0 ? "bad" : ""}">${money(s.left)}</b></div></div>`;
+}
+
 function renderHome() {
   const s = summary(state.month), ready = !!monthRow(state.month);
   deck?.set({
     left: s.left, income: s.income, format: money, title: monthName(state.month),
-    note: !ready ? "Add your salary to begin" : s.left < 0 ? "You spent more than you earned" : `of ${money(s.income)} earned`,
+    note: !ready ? "Add your salary to begin" : s.left < 0 ? s.lent > 0 ? "More went out than came in" : "You spent more than you earned" : `of ${money(s.income)} earned`,
     items: ready ? [...s.boxes.slice(0, 4).map((b, i) => ({ name: b.name, text: leftText(s.by.get(b.id), b.amount), color: COLORS[i], dark: DARK[i] })),
       { name: "Savings", text: money(totalSaved()), color: "#8a66f0", dark: "#432a94" }] : [],
   });
@@ -133,6 +148,7 @@ function renderHome() {
   $("#hero").innerHTML = `<strong>${money(s.left)}</strong><p>left of ${money(s.income)}</p>`; // screen reader ke liye, aur jab 3D na chale
   const C = 2 * Math.PI * 42, old = new Map([...document.querySelectorAll(".box")].map((b) => [b.dataset.id, $(".dial circle:last-child", b).style.strokeDashoffset]));
   $("#boxes").innerHTML = `<div class="pairs"><div><span>Spent</span><b>${money(s.spent)}</b></div><div><span>${s.over ? "Left over" : "Free to spend"}</span><b class="${s.free < 0 ? "bad" : "blue"}">${money(s.free)}</b></div></div>
+    ${ledger(s)}
     <div class="save"><button class="save-info" data-act="savings"><b>Savings</b><strong>${money(totalSaved())}</strong><span>${s.put ? `${money(s.put)} saved this month` : s.plan ? "Nothing saved yet this month" : "Save a fixed amount every month"}</span></button>
       ${s.plan && !s.put ? `<button class="save-btn" data-act="deposit">Add ${money(s.plan)}</button>` : `<button class="save-btn quiet" data-act="savings">${s.put ? "Change" : "Set up"}</button>`}</div>
     ${shiftPanel(s)}
@@ -202,6 +218,7 @@ function renderReport() {
   const end = iso(new Date(+m.slice(0, 4), +m.slice(5), 0)), weeks = [];
   for (let w = `${m}-01`; w <= end;) { const last = addDays(monday(w), 6), to = last < end ? last : end; weeks.push({ value: sum(list.filter((e) => e.spent_on >= w && e.spent_on <= to)), label: `${+w.slice(8)}-${+to.slice(8)}` }); w = addDays(to, 1); }
   $("#report").innerHTML = `${head}<div class="three"><div><b>${money(s.income)}</b>earned</div><div><b>${money(s.spent)}</b>spent</div><div><b>${money(s.put)}</b>saved</div><div><b>${money(s.left)}</b>left</div></div>
+    ${ledger(s)}
     ${list.length ? ring(s.spent, "spent this month") : ""}<p class="muted mid-text">${versus(s.spent, before, "last month")}</p>${breakdown(list)}<h2>By week</h2>${bars(weeks)}`;
   showRing(list);
 }
@@ -404,6 +421,9 @@ function personSheet(id) {
     <div class="stack"><button class="second" data-act="person-edit" data-id="${esc(id)}">Change name or return date</button>${list.length ? `<button class="second" data-act="due-copy" data-id="${esc(id)}">Copy account to send</button>` : ""}</div>`);
 }
 
+// Aaj ki tareekh, n mahine baad. 31 tareekh chhote mahine ke aakhri din par aati hai.
+const dayNextMonth = (n) => { const m = addMonths(thisMonth(), n), last = addDays(`${addMonths(m, 1)}-01`, -1), d = `${m}-${today().slice(8)}`; return d > last ? last : d; };
+
 function dueSheet({ personId, entryId, kind } = {}) {
   const e = entryId ? store.data.dues[entryId] : null, person = store.data.people[e?.person_id || personId];
   const picked = e?.kind || kind || (state.side === "pay" ? "got" : "gave");
@@ -411,11 +431,14 @@ function dueSheet({ personId, entryId, kind } = {}) {
     <fieldset class="chips"><legend>What happened?</legend>${[["gave", "I gave money"], ["got", "I got money"]].map(([v, t]) => `<label><input type="radio" name="kind" value="${v}" ${picked === v ? "checked" : ""}><span class="plain">${t}</span></label>`).join("")}</fieldset>
     ${person ? "" : `<label>Person's name<input name="who" maxlength="40" autocomplete="off" list="names" required placeholder="Ali"></label><datalist id="names">${live("people").map((p) => `<option value="${esc(p.name)}">`).join("")}</datalist>`}
     <label>Amount (${esc(currency())})<input class="big" name="amount" inputmode="decimal" autocomplete="off" required value="${e ? e.amount : ""}" placeholder="0"></label>
-    <label>Note<input name="note" maxlength="120" autocomplete="off" value="${esc(e?.note || "")}" placeholder="Lunch, optional"></label>
-    <div class="pair"><label>Date<input name="day" type="date" required value="${e?.day || today()}"></label><label>Return by<input name="due" type="date" value="${person?.due_on || ""}"></label></div>
+    <label>Note<input name="note" maxlength="120" autocomplete="off" value="${esc(e?.note || "")}" placeholder="Reason or anything to remember"></label>
+    <div class="pair"><label>Date<input name="day" type="date" required value="${e?.day || today()}"></label><label>Return by<input name="due" type="date" value="${person?.due_on || ""}"></label></div><div class="quick" role="group" aria-label="Return by">${[["1 week", addDays(today(), 7)], ["End of month", addDays(`${addMonths(thisMonth(), 1)}-01`, -1)], ["1 month", dayNextMonth(1)], ["2 months", dayNextMonth(2)], ["No date", ""]].map(([t, v]) => `<button type="button" data-due="${v}">${t}</button>`).join("")}</div><p class="muted" style="margin:-4px 0 12px">This changes your money left in the month of this date. For an old due, use its old date.</p>
     <p class="muted" id="after"></p><p class="err" role="alert"></p><button class="main-btn wide">${e ? "Save changes" : "Save entry"}</button>
     ${e ? `<button type="button" class="danger" data-act="due-remove" data-id="${esc(entryId)}">Delete entry</button>` : ""}</form>`);
   const f = $("#f"), match = () => person || live("people").find((p) => p.name.toLowerCase() === f.who.value.trim().toLowerCase());
+  const markDue = () => f.querySelectorAll("[data-due]").forEach((b) => b.classList.toggle("on", b.dataset.due === f.due.value));
+  f.querySelectorAll("[data-due]").forEach((b) => b.addEventListener("click", () => { f.due.value = b.dataset.due; markDue(); }));
+  f.due.addEventListener("input", markDue); markDue();
   let old = null;
   const tell = () => {
     const p = match(), amount = amountOf(f.amount.value), name = p?.name || f.who?.value.trim();
