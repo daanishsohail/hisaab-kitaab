@@ -501,7 +501,7 @@ function accountSheet() {
     err.textContent = ""; buttons.forEach((b) => (b.disabled = true));
     try {
       const { data, error } = await (up ? signUp : signIn)(f.email.value.trim(), f.password.value);
-      if (error) err.textContent = /invalid login/i.test(error.message) ? "Wrong email or password." : /not confirmed/i.test(error.message) ? "Open the link in your email first." : /already registered/i.test(error.message) ? "This email already has an account. Log in instead." : error.message;
+      if (error) err.textContent = /invalid login/i.test(error.message) ? "Wrong email or password." : /not confirmed/i.test(error.message) ? "Open the link in your email first." : /already registered/i.test(error.message) ? "This email already has an account. Log in instead." : /fetch|network/i.test(error.message) ? "The online server is not answering. You can keep using the app without logging in, and log in later." : error.message;
       else if (up && !data.session) err.textContent = "We emailed you a link. Open it, then log in here.";
       else { sheet.close(); toast("Logged in"); }
     } catch { err.textContent = "No internet connection. Try again."; }

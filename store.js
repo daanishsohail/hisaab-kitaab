@@ -12,7 +12,7 @@ const COLUMNS = {
   dues: ["id", "person_id", "kind", "amount", "note", "day", "created", "deleted"],
 };
 const empty = () => ({ months: {}, boxes: {}, expenses: {}, shifts: {}, people: {}, dues: {}, outbox: {} });
-const filled = (d) => Object.keys(d.months).length || Object.keys(d.expenses).length;
+const filled = (d) => TABLES.some((t) => Object.keys(d[t]).length);
 
 export const cloud = SUPABASE_URL && SUPABASE_KEY && window.supabase
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
@@ -64,6 +64,9 @@ async function doSync() {
   const same = () => store.user?.id === uid && store.data === data;
   store.status = "syncing"; store.onChange();
   try {
+    // Server band ho to getSession der tak atakta hai; 8 second baad "offline" maan lo.
+    const auth = await Promise.race([cloud.auth.getSession().then((r) => r.data), new Promise((r) => setTimeout(r, 8000, {}))]);
+    if (!auth.session) throw new Error("Network: the server did not answer.");
     for (const t of TABLES) {
       const sent = Object.entries(data.outbox).filter(([k]) => k.startsWith(t + ":"));
       for (let i = 0; i < sent.length; i += 400) {
@@ -118,24 +121,39 @@ async function setUser(user) {
   store.onChange();
   if (!user) return;
   await sync();
-  // Login se pehle isi device par likha hua hisaab khaali account mein le jao.
+  // Login se pehle isi device par likha hua hisaab account mein mila do.
   const local = read(null);
-  if (store.status === "synced" && filled(local) && !filled(store.data)) {
-    for (const t of TABLES) for (const row of Object.values(local[t])) {
-      store.data[t][row.id] = row;
-      store.data.outbox[`${t}:${row.id}`] = "adopt";
-    }
-    if (persist()) { try { localStorage.removeItem(keyFor(null)); } catch {} }
-    await sync();
+  if (store.status !== "synced" || store.user?.id !== user.id || !filled(local)) return;
+  const d = store.data, boxFor = {};
+  const add = (t, row) => { if (d[t][row.id]) return; d[t][row.id] = row; d.outbox[`${t}:${row.id}`] = "adopt"; };
+  const fresh = new Set(Object.keys(local.months).filter((m) => !d.months[m]));
+  for (const m of fresh) add("months", local.months[m]);
+  for (const b of Object.values(local.boxes)) {
+    const twin = Object.values(d.boxes).find((x) => !x.deleted && x.month === b.month && x.name.toLowerCase() === b.name.toLowerCase());
+    if (twin) boxFor[b.id] = twin.id; else add("boxes", b);
   }
+  for (const e of Object.values(local.expenses)) add("expenses", { ...e, box_id: boxFor[e.box_id] || e.box_id });
+  for (const t of ["shifts", "people", "dues"]) for (const row of Object.values(local[t])) add(t, row);
+  if (persist()) { try { localStorage.removeItem(keyFor(null)); } catch {} }
+  await sync();
+}
+
+function remembered() {
+  try { return JSON.parse(localStorage.getItem(`sb-${new URL(SUPABASE_URL).hostname.split(".")[0]}-auth-token`))?.user || null; }
+  catch { return null; }
 }
 
 export async function start() {
   if (!cloud) return setUser(null);
-  const { data } = await cloud.auth.getSession();
-  setUser(data.session?.user);
+  // Is device par login pehle se ho to hisaab foran dikhao, server ka intezar na karo.
+  const known = remembered();
+  if (known) setUser(known); else setUser(null);
   // Supabase ke callback ke andar seedha query nahi karni chahiye, is liye setTimeout.
-  cloud.auth.onAuthStateChange((_e, session) => setTimeout(() => setUser(session?.user), 0));
+  cloud.auth.onAuthStateChange((e, session) => setTimeout(() => {
+    if (session?.user) return setUser(session.user);
+    // Server band ho to session khali aata hai, lekin login is device par mehfooz rehta hai.
+    if (e === "SIGNED_OUT" || !remembered()) setUser(null);
+  }, 0));
   addEventListener("online", sync);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
 }
